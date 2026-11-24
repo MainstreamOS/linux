@@ -26,6 +26,7 @@ enum intel_quirk_id {
 	QUIRK_ENABLE_DPCD_BACKLIGHT,
 	QUIRK_ALLOW_EDP_JOINER,
 	QUIRK_PANEL_REPLAY_EXIT_ON_FLUSH,
+	QUIRK_DISABLE_PSR,
 };
 
 void intel_init_quirks(struct intel_display *display);

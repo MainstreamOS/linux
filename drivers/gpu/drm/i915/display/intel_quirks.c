@@ -284,6 +284,9 @@ static struct intel_quirk intel_quirks[] = {
 
 	/* ASUS ROG Strix SCAR 18 G835LXG */
 	{ 0x7d67, 0x1043, 0x3b29, quirk_allow_edp_joiner },
+
+	/* Dell XPS 16 DA16260 */
+	{ DEVICE_ID_ANY, 0x1028, 0x0dba, quirk_disable_psr2 },
 };
 
 static const struct intel_dpcd_quirk intel_dpcd_quirks[] = {

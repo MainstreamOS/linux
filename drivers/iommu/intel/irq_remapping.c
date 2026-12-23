@@ -4,6 +4,7 @@
 
 #include <linux/interrupt.h>
 #include <linux/dmar.h>
+#include <linux/dmi.h>
 #include <linux/spinlock.h>
 #include <linux/slab.h>
 #include <linux/jiffies.h>
@@ -387,7 +388,8 @@ static int set_msi_sid(struct irte *irte, struct pci_dev *dev)
 	 * Disable id verification to work around this.
 	 * FIXME Find proper fix or turn this into a quirk.
 	 */
-	if (dev->vendor == PCI_VENDOR_ID_INTEL && (dev->class >> 8) == PCI_CLASS_INPUT_PEN) {
+	if (dev->vendor == PCI_VENDOR_ID_INTEL && (dev->class >> 8) == PCI_CLASS_INPUT_PEN &&
+	    dmi_match(DMI_SYS_VENDOR, "Microsoft Corporation")) {
 		switch(dev->device) {
 		case 0x98d0: case 0x98d1: // LKF
 		case 0xa0d0: case 0xa0d1: // TGL LP

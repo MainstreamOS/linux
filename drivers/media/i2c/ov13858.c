@@ -129,7 +129,7 @@ struct ov13858_mode {
 // Or use standard names that might be more correct:
 static const char * const ov13858_supply_names[] = {
 	"avdd",    // Analog voltage
-	"pwr1",    // Digital core voltage
+	"dvdd",    // Digital core voltage
 };
 
 #define OV13858_NUM_SUPPLIES ARRAY_SIZE(ov13858_supply_names)
@@ -1089,7 +1089,7 @@ static int ov13858_sensor_powerup(struct ov13858 *ov13858)
 {
 	int ret;
 
-	dev_info(ov13858->dev, "Powering up sensor\n");
+	dev_dbg(ov13858->dev, "Powering up sensor\n");
 
 	/* Assert reset */
 	gpiod_set_value_cansleep(ov13858->reset, 1);
@@ -1100,7 +1100,7 @@ static int ov13858_sensor_powerup(struct ov13858 *ov13858)
 		dev_err(ov13858->dev, "Failed to enable clock: %d\n", ret);
 		return ret;
 	}
-	dev_info(ov13858->dev, "Clock enabled\n");
+	dev_dbg(ov13858->dev, "Clock enabled\n");
 
 	/* Enable regulators */
 	ret = regulator_bulk_enable(OV13858_NUM_SUPPLIES, ov13858->supplies);
@@ -1110,7 +1110,7 @@ static int ov13858_sensor_powerup(struct ov13858 *ov13858)
 		return ret;
 	}
 
-	dev_info(ov13858->dev, "Regulators enabled\n");
+	dev_dbg(ov13858->dev, "Regulators enabled\n");
 
 	/* Wait for power to stabilize */
 	usleep_range(5000, 10000);
@@ -1121,25 +1121,25 @@ static int ov13858_sensor_powerup(struct ov13858 *ov13858)
 	/* Wait for sensor to boot */
 	msleep(20);
 
-	dev_info(ov13858->dev, "Reset de-asserted, sensor should be ready\n");
+	dev_dbg(ov13858->dev, "Reset de-asserted, sensor should be ready\n");
 
 	return 0;
 }
 
 static void ov13858_sensor_powerdown(struct ov13858 *ov13858)
 {
-	dev_info(ov13858->dev, "Powering down sensor\n");
+	dev_dbg(ov13858->dev, "Powering down sensor\n");
 
 	/* Assert reset to put sensor in reset state */
 	gpiod_set_value_cansleep(ov13858->reset, 1);
 
 	/* Disable regulators */
 	regulator_bulk_disable(OV13858_NUM_SUPPLIES, ov13858->supplies);
-	dev_info(ov13858->dev, "Regulators disabled\n");
+	dev_dbg(ov13858->dev, "Regulators disabled\n");
 
 	/* Disable clock */
 	clk_disable_unprepare(ov13858->xvclk);
-	dev_info(ov13858->dev, "Clock disabled\n");
+	dev_dbg(ov13858->dev, "Clock disabled\n");
 }
 
 static int __maybe_unused ov13858_suspend(struct device *dev)
@@ -1665,10 +1665,10 @@ static int ov13858_identify_module(struct ov13858 *ov13858)
 	int ret;
 	u32 val;
 
-	dev_info(ov13858->dev, "Attempting to read chip ID from register 0x300a\n");
+	dev_dbg(ov13858->dev, "Attempting to read chip ID from register 0x300a\n");
 	ret = ov13858_read_reg(ov13858, OV13858_REG_CHIP_ID,
 			       OV13858_REG_VALUE_24BIT, &val);
-	dev_info(ov13858->dev, "Chip ID read result: ret=%d, val=0x%06x (expected 0x%06x)\n",
+	dev_dbg(ov13858->dev, "Chip ID read result: ret=%d, val=0x%06x (expected 0x%06x)\n",
 	         ret, val, OV13858_CHIP_ID);
 	if (ret)
 		return ret;
@@ -1679,7 +1679,7 @@ static int ov13858_identify_module(struct ov13858 *ov13858)
 		return -EIO;
 	}
 
-	dev_info(ov13858->dev, "Chip ID verified successfully!\n");
+	dev_dbg(ov13858->dev, "Chip ID verified successfully!\n");
 	return 0;
 }
 

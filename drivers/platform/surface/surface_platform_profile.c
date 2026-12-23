@@ -260,7 +260,7 @@ static int surface_platform_profile_probe(struct ssam_device *sdev)
 static int surface_platform_profile_pm_prepare(struct device *dev)
 {
 	struct ssam_platform_profile_device *tpd;
-	int status = 0;
+	int status;
 
 	tpd = dev_get_drvdata(dev);
 
@@ -270,7 +270,7 @@ static int surface_platform_profile_pm_prepare(struct device *dev)
 			dev_err(&tpd->sdev->dev, "pm: fan standby notification failed");
 	}
 
-	return status;
+	return 0;
 }
 
 static void surface_platform_profile_pm_complete(struct device *dev)

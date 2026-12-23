@@ -2239,7 +2239,8 @@ static void update_keyboard_backlight(struct hid_device *hdev, bool enabled)
 
 	if (!get_type_cover_field(&hdev->report_enum[HID_FEATURE_REPORT],
 				  &field,
-				  MS_TYPE_COVER_FEATURE_REPORT_USAGE)) {
+				  MS_TYPE_COVER_FEATURE_REPORT_USAGE) ||
+	    field->index >= field->report_count) {
 		hid_err(hdev, "couldn't find backlight field\n");
 		goto out;
 	}
@@ -2259,12 +2260,10 @@ static int mt_pm_notifier(struct notifier_block *notifier,
 		container_of(notifier, struct mt_device, pm_notifier);
 	struct hid_device *hdev = td->hdev;
 
-	if (td->mtclass.quirks & MT_QUIRK_HAS_TYPE_COVER_BACKLIGHT) {
-		if (pm_event == PM_SUSPEND_PREPARE)
-			update_keyboard_backlight(hdev, 0);
-		else if (pm_event == PM_POST_SUSPEND)
-			update_keyboard_backlight(hdev, 1);
-	}
+	if (pm_event == PM_SUSPEND_PREPARE)
+		update_keyboard_backlight(hdev, 0);
+	else if (pm_event == PM_POST_SUSPEND)
+		update_keyboard_backlight(hdev, 1);
 
 	return NOTIFY_DONE;
 }
@@ -2296,9 +2295,6 @@ static int mt_probe(struct hid_device *hdev, const struct hid_device_id *id)
 	td->mtclass = *mtclass;
 	td->inputmode_value = MT_INPUTMODE_TOUCHSCREEN;
 	hid_set_drvdata(hdev, td);
-
-	td->pm_notifier.notifier_call = mt_pm_notifier;
-	register_pm_notifier(&td->pm_notifier);
 
 	INIT_LIST_HEAD(&td->applications);
 	INIT_LIST_HEAD(&td->reports);
@@ -2338,10 +2334,8 @@ static int mt_probe(struct hid_device *hdev, const struct hid_device_id *id)
 	timer_setup(&td->release_timer, mt_expired_timeout, 0);
 
 	ret = hid_parse(hdev);
-	if (ret != 0) {
-		unregister_pm_notifier(&td->pm_notifier);
+	if (ret != 0)
 		return ret;
-	}
 
 	if (mtclass->name == MT_CLS_APPLE_TOUCHBAR &&
 	    !hid_find_field(hdev, HID_INPUT_REPORT,
@@ -2355,10 +2349,8 @@ static int mt_probe(struct hid_device *hdev, const struct hid_device_id *id)
 		hdev->quirks |= HID_QUIRK_NOGET;
 
 	ret = hid_hw_start(hdev, HID_CONNECT_DEFAULT);
-	if (ret) {
-		unregister_pm_notifier(&td->pm_notifier);
+	if (ret)
 		return ret;
-	}
 
 	ret = sysfs_create_group(&hdev->dev.kobj, &mt_attribute_group);
 	if (ret)
@@ -2369,6 +2361,11 @@ static int mt_probe(struct hid_device *hdev, const struct hid_device_id *id)
 
 	if (!td->is_haptic_touchpad)
 		devm_kfree(&hdev->dev, td->haptic);
+
+	if (td->mtclass.quirks & MT_QUIRK_HAS_TYPE_COVER_BACKLIGHT && hid_is_usb(hdev)) {
+		td->pm_notifier.notifier_call = mt_pm_notifier;
+		register_pm_notifier(&td->pm_notifier);
+	}
 
 	return 0;
 }
@@ -2432,7 +2429,8 @@ static void mt_remove(struct hid_device *hdev)
 	if (td->mtclass.quirks & MT_QUIRK_HAS_TYPE_COVER_TABLET_MODE_SWITCH) {
 		if (get_type_cover_field(&hdev->report_enum[HID_INPUT_REPORT],
 					 &field,
-					 MS_TYPE_COVER_TABLET_MODE_SWITCH_USAGE)) {
+					 MS_TYPE_COVER_TABLET_MODE_SWITCH_USAGE) &&
+		    field->hidinput) {
 			input = field->hidinput->input;
 			input_report_switch(input, SW_TABLET_MODE, 0);
 			input_sync(input);
@@ -2441,7 +2439,8 @@ static void mt_remove(struct hid_device *hdev)
 		}
 	}
 
-	unregister_pm_notifier(&td->pm_notifier);
+	if (td->pm_notifier.notifier_call)
+		unregister_pm_notifier(&td->pm_notifier);
 	timer_shutdown_sync(&td->release_timer);
 
 	sysfs_remove_group(&hdev->dev.kobj, &mt_attribute_group);

@@ -1292,7 +1292,6 @@ out_unregister:
 	v4l2_async_nf_unregister(notifier);
 
 out_cleanup:
-	v4l2_subdev_put_privacy_led(sd);
 	v4l2_async_nf_cleanup(notifier);
 	kfree(notifier);
 

@@ -121,7 +121,7 @@ void ithc_hid_process_data(struct ithc *ithc, struct ithc_data *d)
 		// Standard HID input report.
 		int r = hid_input_report(ithc->hid.dev, HID_INPUT_REPORT, NOCONST(d->data), d->size, 1);
 		if (r < 0) {
-			pci_warn(ithc->pci, "hid_input_report failed with %i (size %u, report ID 0x%02x)\n",
+			dev_warn_ratelimited(&ithc->pci->dev, "hid_input_report failed with %i (size %u, report ID 0x%02x)\n",
 				r, d->size, d->size ? *(u8 *)d->data : 0);
 			print_hex_dump_debug(DEVNAME " report: ", DUMP_PREFIX_OFFSET, 32, 1,
 				d->data, min(d->size, 0x400u), 0);

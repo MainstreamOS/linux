@@ -252,7 +252,7 @@ static int ithc_dma_rx_unlocked(struct ithc *ithc, u8 channel)
 		struct ithc_data d;
 		if ((ithc->use_quickspi ? ithc_quickspi_decode_rx : ithc_legacy_decode_rx)
 			(ithc, b->addr, b->data_size, &d) < 0) {
-			pci_err(ithc->pci, "invalid dma rx data! channel %u, buffer %u, size %u: %*ph\n",
+			dev_err_ratelimited(&ithc->pci->dev, "invalid dma rx data! channel %u, buffer %u, size %u: %*ph\n",
 				channel, tail, b->data_size, min((int)b->data_size, 64), b->addr);
 			print_hex_dump_debug(DEVNAME " data: ", DUMP_PREFIX_OFFSET, 32, 1,
 				b->addr, min(b->data_size, 0x400u), 0);

@@ -50,7 +50,7 @@ MODULE_PARM_DESC(idleltr, "Idle LTR value override (in microseconds)");
 
 static unsigned int ithc_idle_delay_ms = 1000;
 module_param_named(idledelay, ithc_idle_delay_ms, uint, 0);
-MODULE_PARM_DESC(idleltr, "Minimum idle time before applying idle LTR value (in milliseconds)");
+MODULE_PARM_DESC(idledelay, "Minimum idle time before applying idle LTR value (in milliseconds)");
 
 static bool ithc_log_regs_enabled = false;
 module_param_named(logregs, ithc_log_regs_enabled, bool, 0);
@@ -106,9 +106,9 @@ static void ithc_process(struct ithc *ithc)
 	if (err) {
 		writel(err, &ithc->regs->error_flags);
 		if (err & ~ERROR_FLAG_DMA_RX_TIMEOUT)
-			pci_err(ithc->pci, "error flags: 0x%08x\n", err);
+			dev_err_ratelimited(&ithc->pci->dev, "error flags: 0x%08x\n", err);
 		if (err & ERROR_FLAG_DMA_RX_TIMEOUT)
-			pci_err(ithc->pci, "DMA RX timeout/error (try decreasing activeltr/idleltr if this happens frequently)\n");
+			dev_err_ratelimited(&ithc->pci->dev, "DMA RX timeout/error (try decreasing activeltr/idleltr if this happens frequently)\n");
 	}
 
 	// Process DMA rx

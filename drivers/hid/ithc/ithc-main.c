@@ -356,6 +356,8 @@ static int ithc_start(struct pci_dev *pci)
 static int ithc_probe(struct pci_dev *pci, const struct pci_device_id *id)
 {
 	pci_dbg(pci, "device probe\n");
+	if (!dmi_match(DMI_SYS_VENDOR, "Microsoft Corporation"))
+		return -ENODEV;
 	return ithc_start(pci);
 }
 

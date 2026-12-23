@@ -307,13 +307,13 @@ static int ithc_start(struct pci_dev *pci)
 	// Initialize THC and touch device.
 	CHECK_RET(ithc_init_device, ithc);
 
-	// Initialize HID and DMA.
-	CHECK_RET(ithc_hid_init, ithc);
+	// Initialize DMA and HID, in this order so the HID device is gone BEFORE the buffers are freed.
 	if (ithc_use_rx0)
 		CHECK_RET(ithc_dma_rx_init, ithc, 0);
 	if (ithc_use_rx1)
 		CHECK_RET(ithc_dma_rx_init, ithc, 1);
 	CHECK_RET(ithc_dma_tx_init, ithc);
+	CHECK_RET(ithc_hid_init, ithc);
 
 	timer_setup(&ithc->idle_timer, ithc_idle_timer_callback, 0);
 

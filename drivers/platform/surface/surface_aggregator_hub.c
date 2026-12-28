@@ -64,6 +64,16 @@ struct ssam_hub_desc {
 	unsigned long connect_delay_ms;
 };
 
+static int ssam_hub_mark_hot_removed(struct device *dev, void *_data)
+{
+	struct ssam_device *sdev = to_ssam_device(dev);
+
+	if (is_ssam_device(dev))
+		ssam_device_mark_hot_removed(sdev);
+
+	return 0;
+}
+
 static void ssam_hub_update_workfn(struct work_struct *work)
 {
 	struct ssam_hub *hub = container_of(work, struct ssam_hub, update_work.work);
@@ -105,23 +115,19 @@ static void ssam_hub_update_workfn(struct work_struct *work)
 		return;
 	hub->state = state;
 
-	if (hub->state == SSAM_HUB_CONNECTED)
+	if (hub->state == SSAM_HUB_CONNECTED) {
 		status = ssam_device_register_clients(hub->sdev);
-	else
+	} else {
+		/*
+		 * A cover removed during suspend may come without an event, so
+		 * mark the devices here too: requests to them only time out.
+		 */
+		device_for_each_child_reverse(&hub->sdev->dev, NULL, ssam_hub_mark_hot_removed);
 		ssam_remove_clients(&hub->sdev->dev);
+	}
 
 	if (status)
 		dev_err(&hub->sdev->dev, "failed to update hub child devices: %d\n", status);
-}
-
-static int ssam_hub_mark_hot_removed(struct device *dev, void *_data)
-{
-	struct ssam_device *sdev = to_ssam_device(dev);
-
-	if (is_ssam_device(dev))
-		ssam_device_mark_hot_removed(sdev);
-
-	return 0;
 }
 
 static void ssam_hub_update(struct ssam_hub *hub, bool connected)

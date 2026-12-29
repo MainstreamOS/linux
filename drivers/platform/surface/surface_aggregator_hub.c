@@ -12,6 +12,8 @@
 #include <linux/kernel.h>
 #include <linux/limits.h>
 #include <linux/module.h>
+#include <linux/notifier.h>
+#include <linux/suspend.h>
 #include <linux/types.h>
 #include <linux/workqueue.h>
 
@@ -28,6 +30,7 @@ enum ssam_hub_state {
 
 enum ssam_hub_flags {
 	SSAM_HUB_HOT_REMOVED,
+	SSAM_HUB_HIBERNATING,
 };
 
 struct ssam_hub;
@@ -46,6 +49,7 @@ struct ssam_hub {
 	unsigned long connect_delay;
 
 	struct ssam_event_notifier notif;
+	struct notifier_block pm_notif;
 	struct ssam_hub_ops ops;
 };
 
@@ -62,6 +66,7 @@ struct ssam_hub_desc {
 	} ops;
 
 	unsigned long connect_delay_ms;
+	bool detach_for_hibernation;
 };
 
 static int ssam_hub_mark_hot_removed(struct device *dev, void *_data)
@@ -79,6 +84,9 @@ static void ssam_hub_update_workfn(struct work_struct *work)
 	struct ssam_hub *hub = container_of(work, struct ssam_hub, update_work.work);
 	enum ssam_hub_state state;
 	int status = 0;
+
+	if (test_bit(SSAM_HUB_HIBERNATING, &hub->flags))
+		return;
 
 	status = hub->ops.get_state(hub, &state);
 	if (status)
@@ -158,6 +166,33 @@ static int __maybe_unused ssam_hub_resume(struct device *dev)
 }
 static SIMPLE_DEV_PM_OPS(ssam_hub_pm_ops, NULL, ssam_hub_resume);
 
+/*
+ * The keyboard cover does not answer while the system is being restored from
+ * hibernation, so restoring its devices only runs into timeouts and leaves them
+ * without events. Remove them beforehand and set them up again afterwards.
+ */
+static int ssam_hub_pm_notify(struct notifier_block *nb, unsigned long action, void *data)
+{
+	struct ssam_hub *hub = container_of(nb, struct ssam_hub, pm_notif);
+
+	switch (action) {
+	case PM_HIBERNATION_PREPARE:
+		set_bit(SSAM_HUB_HIBERNATING, &hub->flags);
+		cancel_delayed_work_sync(&hub->update_work);
+		ssam_remove_clients(&hub->sdev->dev);
+		hub->state = SSAM_HUB_UNINITIALIZED;
+		break;
+
+	case PM_POST_HIBERNATION:
+		clear_bit(SSAM_HUB_HOT_REMOVED, &hub->flags);
+		clear_bit(SSAM_HUB_HIBERNATING, &hub->flags);
+		schedule_delayed_work(&hub->update_work, hub->connect_delay);
+		break;
+	}
+
+	return NOTIFY_DONE;
+}
+
 static int ssam_hub_probe(struct ssam_device *sdev)
 {
 	const struct ssam_hub_desc *desc;
@@ -195,6 +230,15 @@ static int ssam_hub_probe(struct ssam_device *sdev)
 	if (status)
 		return status;
 
+	if (desc->detach_for_hibernation) {
+		hub->pm_notif.notifier_call = ssam_hub_pm_notify;
+		status = register_pm_notifier(&hub->pm_notif);
+		if (status) {
+			ssam_device_notifier_unregister(sdev, &hub->notif);
+			return status;
+		}
+	}
+
 	schedule_delayed_work(&hub->update_work, 0);
 	return 0;
 }
@@ -202,6 +246,9 @@ static int ssam_hub_probe(struct ssam_device *sdev)
 static void ssam_hub_remove(struct ssam_device *sdev)
 {
 	struct ssam_hub *hub = ssam_device_get_drvdata(sdev);
+
+	if (hub->pm_notif.notifier_call)
+		unregister_pm_notifier(&hub->pm_notif);
 
 	ssam_device_notifier_unregister(sdev, &hub->notif);
 	cancel_delayed_work_sync(&hub->update_work);
@@ -348,6 +395,7 @@ static const struct ssam_hub_desc kip_hub = {
 		.get_state = ssam_kip_hub_query_state,
 	},
 	.connect_delay_ms = SSAM_KIP_UPDATE_CONNECT_DELAY,
+	.detach_for_hibernation = true,
 };
 
 

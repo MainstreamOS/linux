@@ -339,7 +339,8 @@ static int ntfs_reconfigure(struct fs_context *fc)
 					es);
 			return -EROFS;
 		}
-		if (vol->vol_flags & VOLUME_IS_DIRTY) {
+		if ((vol->vol_flags & VOLUME_IS_DIRTY) &&
+		    (!NVolWasDirty(vol) || vol->on_errors == ON_ERRORS_REMOUNT_RO)) {
 			ntfs_error(sb, "Volume is dirty and read-only%s", es);
 			return -EROFS;
 		}
@@ -347,7 +348,7 @@ static int ntfs_reconfigure(struct fs_context *fc)
 			ntfs_error(sb, "Volume has been modified by chkdsk and is read-only%s", es);
 			return -EROFS;
 		}
-		if (vol->vol_flags & VOLUME_MUST_MOUNT_RO_MASK) {
+		if (vol->vol_flags & VOLUME_MUST_MOUNT_RO_MASK & ~VOLUME_IS_DIRTY) {
 			ntfs_error(sb, "Volume has unsupported flags set (0x%x) and is read-only%s",
 					le16_to_cpu(vol->vol_flags), es);
 			return -EROFS;
@@ -453,7 +454,8 @@ void ntfs_handle_error(struct super_block *sb)
  * @vol:	ntfs volume on which to modify the flags
  * @set_bits:	bits to set in the volume information flags
  * @clear_bits:	bits to clear in the volume information flags
- * @dirty_if_errors:	force VOLUME_IS_DIRTY on when NVolErrors() is set
+ * @dirty_if_errors:	force VOLUME_IS_DIRTY on when NVolErrors() or NVolWasDirty()
+ *			is set
  *
  * Internal function.  You probably want to use ntfs_{set,clear}_volume_flags()
  * or ntfs_sync_volume_dirty_state() instead (see below).
@@ -465,8 +467,9 @@ void ntfs_handle_error(struct super_block *sb)
  * All bit manipulation is done on CPU-endian values, and the result is
  * converted back to little-endian before storing it.
  *
- * When @dirty_if_errors is true and errors have been recorded on @vol,
- * VOLUME_IS_DIRTY is forced on after the requested changes.  NVolErrors() is
+ * When @dirty_if_errors is true and errors have been recorded on @vol, or it
+ * was already dirty when it was mounted, VOLUME_IS_DIRTY is forced on after the
+ * requested changes.  NVolErrors() is
  * evaluated under the same mrec_lock, which orders this against other
  * locked flag updates; the runtime error paths themselves record the flag
  * lock-free, so see ntfs_sync_volume_dirty_state() for the guarantee this
@@ -489,7 +492,7 @@ static int ntfs_write_volume_flags(struct ntfs_volume *vol,
 	flags = le16_to_cpu(vol->vol_flags);
 	flags |= le16_to_cpu(set_bits) & le16_to_cpu(VOLUME_FLAGS_MASK);
 	flags &= ~(le16_to_cpu(clear_bits) & le16_to_cpu(VOLUME_FLAGS_MASK));
-	if (dirty_if_errors && NVolErrors(vol))
+	if (dirty_if_errors && (NVolErrors(vol) || NVolWasDirty(vol)))
 		flags |= le16_to_cpu(VOLUME_IS_DIRTY);
 	ntfs_debug("Entering, old flags = 0x%x, new flags = 0x%x.",
 			le16_to_cpu(vol->vol_flags), flags);
@@ -546,7 +549,8 @@ int ntfs_set_volume_flags(struct ntfs_volume *vol, __le16 flags)
  * @vol:	ntfs volume whose dirty bit to persist
  *
  * Set VOLUME_IS_DIRTY if errors have been recorded on @vol and clear it
- * otherwise, under the $Volume mrec_lock.
+ * otherwise, under the $Volume mrec_lock.  A volume that was already dirty when
+ * it was mounted stays dirty, so that Windows still checks it.
  *
  * The guarantee this provides is eventual, not instantaneous: the runtime
  * error paths record NVolErrors() with a lock-free set_bit(), so a
@@ -1850,6 +1854,9 @@ get_ctx_vol_failed:
 	pr_info("volume version %i.%i, dev %s, cluster size %d\n",
 		vol->major_ver, vol->minor_ver, sb->s_id, vol->cluster_size);
 
+	if (vol->vol_flags & VOLUME_IS_DIRTY)
+		NVolSetWasDirty(vol);
+
 	/* Make sure that no unsupported volume flags are set. */
 	if (vol->vol_flags & VOLUME_MUST_MOUNT_RO_MASK) {
 		static const char *es1a = "Volume is dirty";
@@ -2176,9 +2183,9 @@ static void ntfs_put_super(struct super_block *sb)
 
 	/*
 	 * If a read-write mount, persist the error state in the volume flags:
-	 * mark the volume clean if no volume errors have occurred, and make
-	 * sure VOLUME_IS_DIRTY is on disk if any have, so chkdsk runs on the
-	 * next mount.
+	 * mark the volume clean if it was mounted clean and no volume errors
+	 * have occurred, and make sure VOLUME_IS_DIRTY is on disk otherwise,
+	 * so chkdsk runs on the next mount.
 	 */
 	if (!sb_rdonly(sb)) {
 		if (ntfs_sync_volume_dirty_state(vol)) {
